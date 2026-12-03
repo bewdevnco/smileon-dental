@@ -349,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const randomCode = 'REF-SMILE-' + Math.floor(1000 + Math.random() * 9000);
 
       // Build Premade Structured WhatsApp Message
-      let waMessage = `Hello SmileOn Dental Care, I would like to confirm my appointment:\n\n` +
+      let waMessage = `Hello SmileOn Complete Dental Care, I would like to confirm my appointment:\n\n` +
         `📌 *APPOINTMENT SUMMARY*\n` +
         `• *Reference Code:* ${randomCode}\n` +
         `• *Patient Name:* ${name}\n` +
@@ -582,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const toast = document.createElement('div');
     toast.className = 'glass-toast';
     const iconClass = type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check';
-    const iconColor = type === 'warning' ? 'var(--accent-gold)' : 'var(--accent-mint)';
+    const iconColor = type === 'warning' ? 'var(--accent-gold)' : 'var(--theme-teal)';
 
     toast.innerHTML = `<i class="fa-solid ${iconClass}" style="color:${iconColor}; font-size:1.2rem;"></i> <span>${message}</span>`;
     container.appendChild(toast);
