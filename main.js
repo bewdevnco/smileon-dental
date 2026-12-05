@@ -115,8 +115,18 @@ document.addEventListener('DOMContentLoaded', () => {
   if (paramService) {
     const selectEl = document.getElementById('bookServiceSelect');
     if (selectEl) {
+      const normalizedParam = paramService.trim().toLowerCase();
+      const serviceAliases = {
+        'teeth cleaning': 'Scaling & Polishing',
+        'clear aligners': 'Invisible Clear Braces'
+      };
+      const targetQuery = (serviceAliases[normalizedParam] || paramService).toLowerCase();
       for (let i = 0; i < selectEl.options.length; i++) {
-        if (selectEl.options[i].value.toLowerCase().includes(paramService.toLowerCase())) {
+        const opt = selectEl.options[i];
+        if (
+          opt.value.toLowerCase().includes(targetQuery) ||
+          opt.textContent.toLowerCase().includes(targetQuery)
+        ) {
           selectEl.selectedIndex = i;
           break;
         }
@@ -222,23 +232,13 @@ document.addEventListener('DOMContentLoaded', () => {
     calculateEstimate(); // Initial calculation
   }
 
-  // --- 8. Quick Doctor & Procedure Pre-fill to Booking ---
+  // --- 8. Quick Doctor Pre-fill to Booking ---
   document.querySelectorAll('.book-doc-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
       const docName = btn.getAttribute('data-doctor');
       if (docName && !window.location.pathname.endsWith('booking.html')) {
         e.preventDefault();
         window.location.href = `/booking.html?doctor=${encodeURIComponent(docName)}`;
-      }
-    });
-  });
-
-  document.querySelectorAll('.book-proc-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const serviceName = btn.getAttribute('data-service');
-      if (serviceName && !window.location.pathname.endsWith('booking.html')) {
-        e.preventDefault();
-        window.location.href = `/booking.html?service=${encodeURIComponent(serviceName)}`;
       }
     });
   });
@@ -306,22 +306,87 @@ document.addEventListener('DOMContentLoaded', () => {
   if (backtoStep1) backtoStep1.addEventListener('click', () => showStep(1));
   if (backtoStep2) backtoStep2.addEventListener('click', () => showStep(2));
 
-  // Default Today's Date in Date Input
+  // Live Visit Summary & Sunday Hours Enforcement
+  const serviceSelect = document.getElementById('bookServiceSelect');
+  const doctorSelect = document.getElementById('bookDoctorSelect');
   const dateInput = document.getElementById('bookDateInput');
-  if (dateInput) {
-    const today = new Date().toISOString().split('T')[0];
-    dateInput.value = today;
-    dateInput.min = today;
+  const slotBtns = document.querySelectorAll('.slot-btn');
+  const summaryService = document.getElementById('summaryService');
+  const summaryDoctor = document.getElementById('summaryDoctor');
+  const summaryDate = document.getElementById('summaryDate');
+  const summaryTime = document.getElementById('summaryTime');
+
+  function getLocalTodayString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
+  function updateVisitSummary() {
+    if (summaryService && serviceSelect) {
+      summaryService.textContent = serviceSelect.value
+        ? serviceSelect.options[serviceSelect.selectedIndex].textContent.trim()
+        : 'Not Selected';
+    }
+    if (summaryDoctor && doctorSelect) {
+      summaryDoctor.textContent = doctorSelect.value || 'Dr. Neha Sarda';
+    }
+    if (summaryDate && dateInput) {
+      const val = dateInput.value;
+      summaryDate.textContent = !val || val === getLocalTodayString() ? 'Today' : val;
+    }
+    if (summaryTime) {
+      const activeSlot = document.querySelector('.slot-btn.selected');
+      summaryTime.textContent = activeSlot ? activeSlot.textContent.trim() : '10:00 AM';
+    }
+  }
+
+  function enforceSundaySlots() {
+    if (!dateInput || !dateInput.value) return;
+    const [y, m, d] = dateInput.value.split('-').map(Number);
+    const isSunday = new Date(y, m - 1, d).getDay() === 0;
+    const sundayRestricted = new Set(['06:00 PM', '07:30 PM', '08:30 PM']);
+
+    slotBtns.forEach(btn => {
+      const label = btn.textContent.trim();
+      const shouldDisable = isSunday && sundayRestricted.has(label);
+      btn.disabled = shouldDisable;
+      if (shouldDisable && btn.classList.contains('selected')) {
+        btn.classList.remove('selected');
+        const fallback = Array.from(slotBtns).find(b => !b.disabled && b.textContent.trim() === '04:30 PM')
+          || Array.from(slotBtns).find(b => !b.disabled);
+        if (fallback) fallback.classList.add('selected');
+      }
+    });
+  }
+
+  if (dateInput) {
+    const localToday = getLocalTodayString();
+    dateInput.value = localToday;
+    dateInput.min = localToday;
+    enforceSundaySlots();
+    dateInput.addEventListener('change', () => {
+      enforceSundaySlots();
+      updateVisitSummary();
+    });
+  }
+
+  if (serviceSelect) serviceSelect.addEventListener('change', updateVisitSummary);
+  if (doctorSelect) doctorSelect.addEventListener('change', updateVisitSummary);
+
   // Time Slot Selector
-  const slotBtns = document.querySelectorAll('.slot-btn');
   slotBtns.forEach(btn => {
     btn.addEventListener('click', () => {
+      if (btn.disabled) return;
       slotBtns.forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
+      updateVisitSummary();
     });
   });
+
+  updateVisitSummary();
 
   // --- 10. Booking Form Submission & WhatsApp Automated Message Dispatch ---
   const bookingWizardForm = document.getElementById('bookingWizardForm');
@@ -337,6 +402,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const name = document.getElementById('patientName').value.trim();
       const phone = document.getElementById('patientPhone').value.trim();
+      const digitsOnly = phone.replace(/\D/g, '');
+      if (digitsOnly.length < 10) {
+        showToast('Please enter a valid 10-digit WhatsApp mobile number', 'warning');
+        document.getElementById('patientPhone').focus();
+        return;
+      }
+
       const email = document.getElementById('patientEmail').value.trim();
       const notes = document.getElementById('patientNotes').value.trim();
       const doctor = document.getElementById('bookDoctorSelect').value;
@@ -378,16 +450,32 @@ document.addEventListener('DOMContentLoaded', () => {
       bookingSuccessModal.classList.add('active');
 
       // Auto-trigger WhatsApp link in a new tab/window
-      window.open(waUrl, '_blank');
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
     });
   }
 
-  if (closeModalBtn) {
-    closeModalBtn.addEventListener('click', () => {
-      bookingSuccessModal.classList.remove('active');
+  function closeBookingModal(redirectHome = false) {
+    if (!bookingSuccessModal) return;
+    bookingSuccessModal.classList.remove('active');
+    if (redirectHome) {
       if (bookingWizardForm) bookingWizardForm.reset();
       if (typeof showStep === 'function') showStep(1);
       window.location.href = '/';
+    }
+  }
+
+  if (closeModalBtn) {
+    closeModalBtn.addEventListener('click', () => closeBookingModal(true));
+  }
+
+  if (bookingSuccessModal) {
+    bookingSuccessModal.addEventListener('click', (e) => {
+      if (e.target === bookingSuccessModal) closeBookingModal(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && bookingSuccessModal.classList.contains('active')) {
+        closeBookingModal(false);
+      }
     });
   }
 
